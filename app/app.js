@@ -521,6 +521,20 @@ function normalizeSide(v) {
   return "";
 }
 
+// 27/12 (v98): באחסון חיצוני (GitHub Pages) ייתכן ש-Creator לא מציג פרמטרים לווידג'ט,
+// ולכן המפתחות יכולים להגיע גם מהכתובת שב-Index File (?apiReadKey=...&apiActionKey=...).
+// הכתובת נשמרת ב-Creator בלבד. לא כותבים את המפתחות בקוד, כי הריפו ציבורי.
+// הפיצול גם לפי "?" מכסה מצב שבו פרמטרים נוספים מצורפים לכתובת עם "?" שני.
+function urlKey(name) {
+  var parts = (window.location.search + "&" + window.location.hash).split(/[?&#]/);
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i].indexOf(name + "=") === 0) {
+      try { return decodeURIComponent(parts[i].slice(name.length + 1)).trim(); } catch (e) { return ""; }
+    }
+  }
+  return "";
+}
+
 function resolveSide() {
   var fromUrl = "";
   try { fromUrl = normalizeSide(new URLSearchParams(window.location.search).get("side")); } catch (e) { fromUrl = ""; }
@@ -547,8 +561,11 @@ function resolveSide() {
     SIDE = side || SIDE_FINANCE;
     // מפתחות ה-Custom APIs (Public Key) מוגדרים בפרמטרים של הווידג'ט בעמוד, לא בקוד
     var wp0 = res[0] || {};
-    if (wp0.apiReadKey) { ADV_API[SIDE].read.publicKey = String(wp0.apiReadKey).trim(); }
-    if (wp0.apiActionKey) { ADV_API[SIDE].action.publicKey = String(wp0.apiActionKey).trim(); }
+    // v98: פרמטר בעמוד קודם, ואם אין - מהכתובת של הווידג'ט
+    var readKey = String(wp0.apiReadKey || "").trim() || urlKey("apiReadKey");
+    var actionKey = String(wp0.apiActionKey || "").trim() || urlKey("apiActionKey");
+    if (readKey) { ADV_API[SIDE].read.publicKey = readKey; }
+    if (actionKey) { ADV_API[SIDE].action.publicKey = actionKey; }
     // 25/11: טאב פתיחה - פרמטר הווידג'ט tab (requests / returns)
     INITIAL_VIEW = String(wp0.tab || (res[1] && res[1].tab) || "").trim().toLowerCase();
     console.info("[צד] הווידג'ט רץ כ:", SIDE, "| widgetParams:", res[0], "| appLinkName:", res[2] && res[2].appLinkName);
