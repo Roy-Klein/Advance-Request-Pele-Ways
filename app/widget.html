@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>בקשות מקדמה - כספים</title>
+  <script src="https://static.zohocdn.com/creator/widgets/version/2.0/widgetsdk-min.js"></script>
+  <!-- פונט Rubik (30/9) - אומת ע"י הלקוח בפועל מול Zoho Creator עצמו (DevTools, Computed
+       panel) שזה הפונט האמיתי בשימוש שם (לא "Zoho Puvi" כמו שהונח קודם - היה ניחוש
+       שגוי). נטען מ-Google Fonts (לא מ-Zoho) - תומך עברית באופן מלא (עוצב ב-2015
+       ע"י Meir Sadan במיוחד בשביל זה). רק משקלים 400/700, היחידים שהווידג'ט צריך
+       בפועל (ראו הערה ב-style.css ליד font-family). -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="hide-id-col">
+  <div id="widget-root">
+    <div id="loading">טוען...</div>
+
+    <!-- 1/10 (תוקן): ספינר טעינה בזמן שפעולת שרת אסינכרונית רצה - ראו setBusy/
+         showBusyOverlay ב-app.js. אלמנט יחיד, position:fixed מכסה את כל המסך (גם
+         כש-הפופאפ פתוח, מעליו) - פשוט ועמיד יותר מהגרסה הקודמת (שניסתה שתי תיבות
+         נפרדות, אחת "בתוך" הפופאפ עם position:absolute - לא עבדה בפועל אצל הלקוח,
+         כנראה בעיית stacking-context; הוסרה). לא תלוי במצב הפופאפ (פתוח/סגור) בכלל. -->
+    <div id="busy-overlay" class="busy-overlay" style="display:none;">
+      <div class="spinner"></div>
+      <div class="busy-overlay-text">מבצע פעולה...</div>
+    </div>
+
+    <!-- ============== תצוגת רשימה (מסך ראשי) ============== -->
+    <div id="content" style="display:none;">
+
+      <!-- 21/10: כותרת בסגנון ווידג'ט הנוכחות - כרטיס עם כותרת, שורת סיכום (stats)
+           וצ'יפים לסינון סטטוס (מסונכרנים עם ה-select בשורת הסינון, ראו renderStatusSummary). -->
+      <div class="card list-head">
+        <div class="list-toolbar">
+          <div class="list-toolbar-right">
+            <div>
+              <!-- 25/11: טאבים - בקשות מקדמה / קיזוזים (ראו setView ב-app.js) -->
+              <div class="view-tabs" role="tablist">
+                <button type="button" class="view-tab on" data-view="requests" role="tab" aria-selected="true">בקשות מקדמה <span id="total-count-badge" class="count-badge">0</span></button>
+                <button type="button" class="view-tab" data-view="returns" role="tab" aria-selected="false">קיזוזים <span id="ret-count-badge" class="count-badge">0</span></button>
+              </div>
+              <div class="sub" id="app-sub">מערכת כספים · ניהול ואישור בקשות</div>
+            </div>
+          </div>
+          <div class="list-toolbar-left">
+            <button type="button" id="btn-refresh-list" class="btn btn-outline" title="רענון הרשימה"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>רענון</button>
+            <!-- 24/11: ייצוא מקדמות וקיזוזים לאקסל לפי טווח - ראו openExportDialog ב-app.js -->
+            <button type="button" id="btn-export-excel" class="btn btn-outline" title="ייצוא מקדמות וקיזוזים לאקסל"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 21h14"/></svg>ייצוא לאקסל</button>
+            <!-- 24/11: כמה בקשות במקביל - מוצג רק בצד משאבי אנוש (applySide) -->
+            <button type="button" id="btn-bulk-new" class="btn btn-outline pane-requests" style="display:none;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>כמה בקשות</button>
+            <button type="button" id="btn-new-list" class="btn btn-blue btn-primary pane-requests"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>בקשה חדשה</button>
+          </div>
+        </div>
+        <div class="stats pane-requests">
+          <div class="stat"><span class="l">לטיפול משאבי אנוש</span><span class="v num" id="st-draft">0</span><span class="s num" id="st-draft-sum">₪0</span></div>
+          <div class="stat"><span class="l">ממתינות לאישור</span><span class="v num" id="st-pending">0</span><span class="s num" id="st-pending-sum">₪0</span></div>
+          <div class="stat"><span class="l">אושרו</span><span class="v num" id="st-approved">0</span><span class="s num" id="st-approved-sum">₪0</span></div>
+          <div class="stat"><span class="l">נדחו</span><span class="v num" id="st-rejected">0</span><span class="s">&nbsp;</span></div>
+          <div class="stat"><span class="l">יתרה לקיזוז</span><span class="v num" id="st-remaining">—</span><span class="s num" id="st-remaining-n">&nbsp;</span></div>
+        </div>
+        <!-- 25/11: סיכום הקיזוזים בתקופה שנבחרה (לפני סינון הסטטוס) -->
+        <div class="stats pane-returns">
+          <div class="stat"><span class="l">ממתין לקיזוז</span><span class="v num" id="rst-pending-sum">₪0</span><span class="s num" id="rst-pending-n">0 קיזוזים</span></div>
+          <div class="stat"><span class="l">בוצע</span><span class="v num" id="rst-done-sum">₪0</span><span class="s num" id="rst-done-n">0 קיזוזים</span></div>
+          <div class="stat"><span class="l">בוטל</span><span class="v num" id="rst-cancel-sum">₪0</span><span class="s num" id="rst-cancel-n">0 קיזוזים</span></div>
+          <div class="stat"><span class="l">סה"כ בתקופה</span><span class="v num" id="rst-total-sum">₪0</span><span class="s num" id="rst-total-n">0 קיזוזים</span></div>
+          <div class="stat"><span class="l">עובדים</span><span class="v num" id="rst-emps">0</span><span class="s" id="rst-reqs">0 בקשות</span></div>
+        </div>
+      </div>
+
+      <div class="card table-card pane-requests">
+      <div class="chips-bar" id="status-chips">
+        <button type="button" class="fchip" data-status="לטיפול">לטיפול <b id="chip-n-draft">0</b></button>
+        <button type="button" class="fchip" data-status="ממתין לאישור">ממתין לאישור <b id="chip-n-pending">0</b></button>
+        <button type="button" class="fchip" data-status="אושר">אושר <b id="chip-n-approved">0</b></button>
+        <button type="button" class="fchip" data-status="נדחה">נדחה <b id="chip-n-rejected">0</b></button>
+        <button type="button" class="fchip" data-status="">הכל <b id="chip-n-all">0</b></button>
+        <!-- 21/10: מוצג רק לאדמין (ADMIN_EMAILS ב-app.js) - הסתרה/הצגה של עמודת "מזהה" -->
+        <button type="button" id="btn-toggle-id" class="fchip chip-admin" style="display:none;" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>הצגת מזהה</span></button>
+      </div>
+      <div class="table-wrapper">
+        <div id="list-loading" class="list-loading" style="display:none;">טוען בקשות...</div>
+        <table id="records-table">
+          <thead>
+            <tr class="header-row">
+              <th data-sort="id">מזהה<span class="sort-arrow"></span></th>
+              <th data-sort="employee">עובד<span class="sort-arrow"></span></th>
+              <th data-sort="amount">סכום בקשה<span class="sort-arrow"></span></th>
+              <th data-sort="date">תאריך בקשה<span class="sort-arrow"></span></th>
+              <th>תאריך יצירה</th>
+              <th data-sort="paymentMethod">שיטת תשלום<span class="sort-arrow"></span></th>
+              <!-- 03/12: מהמקדמה של הבקשה -->
+              <th data-sort="checkNumber">מספר צק<span class="sort-arrow"></span></th>
+              <th data-sort="approvalDate">תאריך אישור מקדמה<span class="sort-arrow"></span></th>
+              <th data-sort="status">סטטוס<span class="sort-arrow"></span></th>
+              <th class="col-returns" title="קיזוזים בסטטוס &quot;בוצע&quot; מתוך כל הקיזוזים של הבקשה">קיזוזים</th>
+              <!-- 24/11: סכום הקיזוזים בסטטוס "ממתין לקיזוז" של הבקשה -->
+              <th data-sort="remaining" class="col-remaining" title="סכום הקיזוזים שעדיין ממתינים לקיזוז">יתרה לקיזוז<span class="sort-arrow"></span></th>
+              <th data-sort="description">תיאור<span class="sort-arrow"></span></th>
+              <th class="col-file">קובץ</th>
+            </tr>
+            <tr class="filter-row">
+              <th><input type="text" id="filter-id" placeholder="סינון..."></th>
+              <th><input type="text" id="filter-employee" placeholder="סינון..."></th>
+              <th></th>
+              <th></th>
+              <th></th>
+              <th>
+                <select id="filter-payment-method">
+                  <option value="">הכל</option>
+                  <option value="צק">צק</option>
+                  <option value="העברה בנקאית">העברה בנקאית</option>
+                </select>
+              </th>
+              <th><input type="text" id="filter-check" placeholder="סינון..."></th>
+              <th>
+                <!-- 23/12: סנן תאריך אישור מקדמה - ראו approvalRange ב-app.js -->
+                <select id="filter-approval" aria-label="סינון לפי תאריך אישור מקדמה">
+                  <option value="">הכל</option>
+                  <option value="today">היום</option>
+                  <option value="last7">7 ימים אחרונים</option>
+                  <option value="last30">30 ימים אחרונים</option>
+                  <option value="month">החודש</option>
+                  <option value="prevMonth">החודש הקודם</option>
+                  <option value="year">השנה</option>
+                  <option value="custom">טווח תאריכים...</option>
+                </select>
+                <div id="filter-approval-range" class="filter-range" style="display:none;">
+                  <label>מ־<input type="date" id="filter-approval-from"></label>
+                  <label>עד<input type="date" id="filter-approval-to"></label>
+                </div>
+              </th>
+              <th>
+                <select id="filter-status">
+                  <option value="">הכל</option>
+                  <option value="לטיפול">לטיפול</option>
+                  <option value="ממתין לאישור" selected>ממתין לאישור</option>
+                  <option value="אושר">אושר</option>
+                  <option value="נדחה">נדחה</option>
+                </select>
+              </th>
+              <th></th>
+              <th></th>
+              <th><input type="text" id="filter-description" placeholder="סינון..."></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="records-tbody">
+            <!-- מתמלא ע"י app.js -->
+          </tbody>
+        </table>
+        <div id="list-empty-state" class="list-empty-state" style="display:none;">לא נמצאו בקשות מקדמה</div>
+      </div>
+      </div>
+
+      <!-- ============== 25/11: טאב קיזוזים ============== -->
+      <div class="card table-card pane-returns" id="returns-card">
+        <div class="ret-filters">
+          <div class="ret-frow">
+            <span class="ret-flabel">תקופה</span>
+            <div class="export-chips" id="ret-presets">
+              <button type="button" class="fchip" data-preset="prev">החודש הקודם</button>
+              <button type="button" class="fchip" data-preset="cur">החודש</button>
+              <button type="button" class="fchip" data-preset="next">החודש הבא</button>
+              <button type="button" class="fchip" data-preset="year">השנה</button>
+              <button type="button" class="fchip" data-preset="all">הכל</button>
+            </div>
+            <div class="seg" id="ret-mode">
+              <button type="button" data-mode="ym">חודשים ושנים</button>
+              <button type="button" data-mode="dates">טווח תאריכים</button>
+            </div>
+          </div>
+          <div class="ret-frow" id="ret-pane-years">
+            <span class="ret-flabel">שנים</span>
+            <div class="export-chips" id="ret-years"></div>
+          </div>
+          <div class="ret-frow" id="ret-pane-months">
+            <span class="ret-flabel">חודשים</span>
+            <div class="export-chips ret-months" id="ret-months"></div>
+            <button type="button" id="ret-months-clear" class="export-link">כל השנה</button>
+          </div>
+          <div class="ret-frow" id="ret-pane-dates">
+            <span class="ret-flabel">טווח</span>
+            <label class="ret-date">מתאריך <input type="date" id="ret-from"></label>
+            <label class="ret-date">עד תאריך <input type="date" id="ret-to"></label>
+          </div>
+          <div class="ret-frow">
+            <span class="ret-flabel">לפי</span>
+            <div class="seg" id="ret-basis">
+              <button type="button" data-basis="month">חודש הקיזוז</button>
+              <button type="button" data-basis="due">מועד הקיזוז בפועל (9 לחודש העוקב)</button>
+            </div>
+          </div>
+          <div class="ret-range-label" id="ret-range-label"></div>
+        </div>
+        <div class="chips-bar" id="ret-status-chips">
+          <button type="button" class="fchip" data-rstatus="ממתין לקיזוז">ממתין לקיזוז <b id="rchip-pending">0</b></button>
+          <button type="button" class="fchip" data-rstatus="בוצע">בוצע <b id="rchip-done">0</b></button>
+          <button type="button" class="fchip" data-rstatus="בוטל">בוטל <b id="rchip-cancel">0</b></button>
+          <button type="button" class="fchip" data-rstatus="">הכל <b id="rchip-all">0</b></button>
+          <input type="search" id="ret-search" class="ret-search" placeholder="חיפוש: עובד, מספר עובד, מזהה בקשה">
+          <div class="seg ret-group" id="ret-group">
+            <button type="button" data-group="detail">פירוט</button>
+            <button type="button" data-group="month">סיכום לפי חודש</button>
+            <button type="button" data-group="employee">סיכום לפי עובד</button>
+          </div>
+          <button type="button" id="ret-export" class="btn btn-outline ret-export-btn" title="ייצוא הקיזוזים שבתצוגה לאקסל"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 21h14"/></svg>ייצוא התצוגה</button>
+        </div>
+        <div class="table-wrapper">
+          <div id="ret-loading" class="list-loading">טוען קיזוזים...</div>
+          <table id="ret-table" class="ret-table">
+            <thead id="ret-thead"></thead>
+            <tbody id="ret-tbody"></tbody>
+            <tfoot id="ret-tfoot"></tfoot>
+          </table>
+          <div id="ret-empty" class="list-empty-state" style="display:none;">אין קיזוזים בתקופה ובסינון שנבחרו</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ============== פופאפ רשומה (חדשה / קיימת) ============== -->
+    <!-- ============== 24/11: כמה בקשות במקביל (צד משאבי אנוש בלבד) ============== -->
+    <div id="bulk-overlay" class="modal-overlay" style="display:none;">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
+        <div class="modal-header">
+          <div class="modal-title-area">
+            <h3 id="bulk-title">כמה בקשות מקדמה במקביל</h3>
+            <span class="record-id-label">כל שורה נשמרת כבקשה נפרדת</span>
+          </div>
+          <div class="modal-nav">
+            <button type="button" id="bulk-close" class="modal-close" aria-label="סגירה"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div id="bulk-banner" class="banner" style="display:none;"></div>
+
+          <div class="card bulk-defaults">
+            <div class="bulk-defaults-head">
+              <h4>ברירות מחדל לשורות</h4>
+              <label class="bulk-send-now"><input type="checkbox" id="bulk-send-now"> לשלוח ישר לכספים (בלי לעבור דרך "לטיפול")</label>
+              <button type="button" id="bulk-apply-defaults" class="btn btn-outline">החלה על כל השורות</button>
+            </div>
+            <div class="bulk-defaults-grid">
+              <div class="field">
+                <label for="bulk-date">תאריך בקשה (לכל הבקשות)</label>
+                <input type="date" id="bulk-date">
+              </div>
+              <div class="field">
+                <label for="bulk-def-count">מספר תשלומים לקיזוז</label>
+                <input type="number" id="bulk-def-count" min="1" step="1" value="1">
+              </div>
+              <div class="field">
+                <label for="bulk-def-first">חודש קיזוז ראשון</label>
+                <select id="bulk-def-first"></select>
+              </div>
+              <div class="field">
+                <label for="bulk-def-desc">תיאור בקשה</label>
+                <input type="text" id="bulk-def-desc" placeholder="סיבת הבקשה...">
+              </div>
+            </div>
+          </div>
+
+          <div class="card bulk-table-card">
+            <div class="bulk-table-wrap">
+              <table class="bulk-table">
+                <thead>
+                  <tr>
+                    <th class="c-num">#</th>
+                    <th class="c-emp">עובד *</th>
+                    <th class="c-amt">סכום בקשה *</th>
+                    <th class="c-cnt">תשלומים</th>
+                    <th class="c-first">חודש קיזוז ראשון</th>
+                    <th class="c-desc">תיאור</th>
+                    <th class="c-off">ימי חופש צבורים</th>
+                    <th class="c-hrs">שעות משולמות</th>
+                    <th class="c-pm">שיטת תשלום</th>
+                    <th class="c-avail">סכום אפשרי</th>
+                    <th class="c-state">מצב</th>
+                    <th class="c-del"></th>
+                  </tr>
+                </thead>
+                <tbody id="bulk-tbody"></tbody>
+              </table>
+            </div>
+            <div class="bulk-table-foot">
+              <button type="button" id="bulk-add-row" class="btn btn-blue">+ הוספת שורה</button>
+              <span id="bulk-count" class="bulk-count"></span>
+            </div>
+          </div>
+
+          <div class="bulk-actions">
+            <button type="button" id="bulk-cancel" class="btn btn-outline">סגירה</button>
+            <button type="button" id="bulk-save" class="btn bulk-save-btn">שמירת הבקשות</button>
+          </div>
+        </div>
+      </div>
+      <div id="bulk-emp-dropdown" class="autocomplete-dropdown bulk-emp-dropdown" style="display:none;"></div>
+    </div>
+
+    <div id="record-modal-overlay" class="modal-overlay" style="display:none;">
+      <div id="record-modal" class="modal">
+
+        <!-- כפתור הסגירה (X) עבר (30/9, לפי בקשה) מתחילת השורה (ימין, לצד הכותרת) לסוף
+             .modal-nav - כלומר אחרי "הבאה" - כדי שיהיה הפריט האחרון/השמאלי ביותר בשורה
+             כולה (justify-content:space-between על modal-header דוחף את modal-title-area
+             לימין ואת modal-nav, כולל הסגירה בתוכו עכשיו, עד לקצה השמאלי). -->
+        <div class="modal-header">
+          <div class="modal-title-area">
+            <h3 id="modal-title">בקשה חדשה</h3>
+            <span id="record-id-label" class="record-id-label"></span>
+          </div>
+          <div class="modal-nav">
+            <button type="button" id="modal-prev" class="btn btn-outline"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>הקודמת</button>
+            <span id="modal-counter" class="modal-counter"></span>
+            <button type="button" id="modal-next" class="btn btn-outline">הבאה<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg></button>
+            <button type="button" id="modal-close" class="modal-close" aria-label="סגירה"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+          </div>
+        </div>
+
+        <div class="modal-body">
+
+          <!-- הודעות שגיאה/הצלחה (מהפונקציה toast) בזמן שהפופאפ פתוח מוצגות כאן, צמוד
+               לראש הטופס - ולא בהודעה הצפה שמוצגת בתחתית הווידג'ט כשהרשימה מוצגת, שהייתה
+               נראית "מנותקת" ומחוץ לפופאפ עצמו. ראו isModalOpen() בתוך פונקציית toast(). -->
+          <div id="modal-toast" class="modal-toast" style="display:none;"></div>
+
+          <div id="status-banner" class="banner" style="display:none;"></div>
+
+          <div class="panels">
+
+            <div class="panel file-panel">
+              <div class="file-panel-header">
+                <h3>הצגת הקובץ</h3>
+                <input type="file" id="file-input" style="display:none;">
+                <button type="button" id="btn-upload" class="btn btn-outline">העלאת קובץ</button>
+              </div>
+              <div id="file-display" class="file-display">
+                <div class="file-empty">לא הועלה קובץ</div>
+              </div>
+            </div>
+
+            <div class="panel-stack">
+              <div class="panel form-panel">
+                <!-- 7/10 (לפי בקשה): כפתור "רענון נתונים" עבר מכותרת "מידע נוסף" לראש הטופס, ממש משמאל
+                     לכותרת "טופס מקדמה" - כדי שיהיה ברור שהוא מרענן את כל הנתונים המחושבים בטופס, לא רק
+                     את "מידע נוסף". מה בדיוק מתרענן: ראו refreshComputedFields ב-app.js (ימי חופש צבורים,
+                     שעות משולמות, תעריפים, מקדמות פתוחות + חישוב מחדש של סכום אפשרי). שאר שדות הטופס
+                     מוזנים ידנית ולכן אין מה לרענן בהם. מנוטרל על בקשה חדשה/מאושרת/נדחית (refreshUIState). -->
+                <div class="form-panel-header">
+                  <h3>טופס מקדמה</h3>
+                  <button type="button" id="btn-recalculate" class="btn btn-outline" title="רענון כל הנתונים המחושבים בטופס עבור העובד הנבחר: ימי חופש צבורים, שעות משולמות החודש, תעריפים, מקדמות פתוחות וסכום אפשרי למקדמה"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>רענון נתונים</button>
+                </div>
+                <form id="advance-form" autocomplete="off">
+
+                  <!-- 30/9 (v46): הכוכבית הוסרה - צילום Field Properties מדויק (עם אייקוני
+                       סוג השדה) הראה שהשדה הזה לא מסומן חובה ב-Zoho, בניגוד להנחה קודמת.
+                       עדיין נדרש בפועל כדי לאשר בקשה - ראו הבדיקה הייעודית ב-onDecision/app.js. -->
+                  <div class="field">
+                    <label for="f-employee">עובד *</label>
+                    <!-- דרופדאון סינון חופשי (autocomplete) מותאם - נוסף 29/9 במקום
+                         input+datalist מובנה, שהעיצוב/הסינון שלו תלויי-דפדפן ולא עקביים -->
+                    <div class="autocomplete">
+                      <input type="text" id="f-employee" placeholder="הקלידו לחיפוש עובד..." autocomplete="off">
+                      <div id="employee-dropdown" class="autocomplete-dropdown" style="display:none;"></div>
+                    </div>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="f-amount">סכום בקשה (₪)</label>
+                      <input type="number" id="f-amount" min="0" step="0.01" inputmode="decimal">
+                    </div>
+                    <div class="field">
+                      <label for="f-date">תאריך בקשה</label>
+                      <input type="date" id="f-date">
+                      <div class="field-hint">באישור הבקשה מתעדכן לתאריך האישור</div>
+                    </div>
+                  </div>
+
+                  <!-- הועברו משדות "לקריאה בלבד" (readonly-info, בהמשך הטופס) לשדות קלט
+                       רגילים (29/9, לפי בקשה) - הם השדות היחידים שבאמת מסומנים חובה ב-Zoho
+                       עצמו (אומת 30/9 מול Field Properties מדויק), ולא ניתן להסיר מהם את
+                       הסימון Mandatory שם. נדרשים גם ביצירת בקשה חדשה וגם בעריכת בקשה קיימת -
+                       ראו F.OFF_DAYS_LISTED/F.TOTAL_PAID_HOURS ב-app.js. -->
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="f-off-days">ימי חופש צבורים *</label>
+                      <input type="number" id="f-off-days" min="0" step="0.01" inputmode="decimal">
+                    </div>
+                    <div class="field">
+                      <label for="f-paid-hours">סך שעות משולמות *</label>
+                      <input type="number" id="f-paid-hours" min="0" step="0.01" inputmode="decimal">
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="f-payment-method">שיטת תשלום</label>
+                    <!-- 24/11: לא ניתן לבחירה - נקבע לפי שדה "צק במקום העברה" (Check_No_Transfer_Pay)
+                         בכרטיס העובד במשאבי אנוש. ראו paymentMethodFromEmployee ב-app.js. -->
+                    <select id="f-payment-method" disabled>
+                      <option value="">— לפי העובד —</option>
+                      <option value="צק">צק</option>
+                      <option value="העברה בנקאית">העברה בנקאית</option>
+                    </select>
+                    <div class="field-hint" id="hint-payment-method">נקבע לפי "צק במקום העברה" בכרטיס העובד</div>
+                  </div>
+
+                  <!-- 30/9: הכוכביות הוסרו - תוקן אחרי בדיקה מול Field Properties בפועל
+                       (צילום מסך של כל שדות הטופס): שני השדות האלה לא מסומנים חובה ב-Zoho
+                       (בניגוד להנחה קודמת). עדיין נדרשים בפועל כדי לאשר בקשה (ראו הבדיקה
+                       הייעודית ב-onDecision) כי בלעדיהם לא נוצר לוח קיזוזים - אבל לא כדי
+                       לשמור בקשה. ראו validateForm/onDecision ב-app.js. -->
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="f-return-count">מספר תשלומים לקיזוז</label>
+                      <input type="number" id="f-return-count" min="1" step="1" value="1">
+                    </div>
+                    <div class="field">
+                      <label for="f-first-return-date">חודש קיזוז ראשון</label>
+                      <!-- 1/10, לפי בקשה מפורשת: היה input type="date" (מאפשר לבחור כל יום
+                           בחודש), הוחלף לדרופדאון של 12 החודשים הקרובים (לא כולל הנוכחי) -
+                           האופציות נבנות דינמית ב-app.js (populateFirstReturnMonthOptions),
+                           לא כאן ב-HTML, כי הרשימה תלויה בתאריך של היום. -->
+                      <select id="f-first-return-date"></select>
+                      <div class="field-hint" id="hint-first-return"></div>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="f-description">תיאור בקשה</label>
+                    <textarea id="f-description" rows="3" placeholder="סיבת הבקשה..."></textarea>
+                  </div>
+
+                  <!-- אזור החלטה - מוצג רק על בקשה קיימת -->
+                  <div id="decision-section" class="decision-section" style="display:none;">
+                    <h4>אזור החלטה</h4>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="f-amount-approve">סכום לאישור (₪)</label>
+                        <input type="number" id="f-amount-approve" min="0" step="0.01" inputmode="decimal">
+                      </div>
+                      <div class="field">
+                        <label for="f-status-display">סטטוס נוכחי</label>
+                        <input type="text" id="f-status-display" disabled>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="f-decision-description">תיאור החלטה</label>
+                      <textarea id="f-decision-description" rows="2" placeholder="הערות לאישור/דחייה..."></textarea>
+                    </div>
+                  </div>
+
+                  <!-- מידע נוסף לקריאה בלבד - נתונים מחושבים שאינם נערכים דרך הווידג'ט.
+                       ימי חופש צבורים/סך שעות משולמות הוצאו מכאן (29/9) - הם עכשיו שדות
+                       קלט רגילים למעלה בטופס (f-off-days/f-paid-hours), לא לקריאה בלבד. -->
+                  <div id="readonly-info" class="readonly-info" style="display:none;">
+                    <h4>מידע נוסף (לקריאה בלבד)</h4>
+                    <div class="info-grid">
+                      <div><span>תעריף יום חופשה</span><b id="ro-off-day-value">-</b></div>
+                      <div><span>תעריף לשעה</span><b id="ro-hour-rate">-</b></div>
+                      <div><span>מקדמות פתוחות</span><b id="ro-open-advance">-</b></div>
+                      <div><span>סכום אפשרי למקדמה</span><b id="ro-available">-</b></div>
+                    </div>
+                  </div>
+
+                </form>
+              </div>
+
+              <!-- 7/10 (לפי בקשה): הסרגל הועבר מראש הטופס לכאן - מתחת לטופס (כולל "מידע נוסף")
+                   ומעל פאנל התגובות, בתוך .panel-stack. המבנה והכפתורים עצמם לא השתנו. -->
+              <!-- סרגל כפתורים - סודר מחדש (30/9, לפי בקשה) מימין לשמאל: שמירה | אישור,דחייה |
+                   שליחה למשאבי אנוש (שונה השם 1/10, היה "שליחה לכוח אדם") - כל אלה בקבוצה אחת
+                   (toolbar-main) שנשארת מוצמדת לימין (תחילת
+                   הסרגל ב-RTL). מחיקה יצאה מהקבוצה הזו ועברה להיות הפריט השני (והאחרון) הישיר
+                   בתוך .toolbar עצמו, כדי ש-justify-content:space-between ידחוף אותה עד לקצה
+                   השמאלי לגמרי - מרוחקת בכוונה משאר הכפתורים כדי לצמצם לחיצה בטעות. כפתור העלאת
+                   קובץ (עם file-input הנלווה) עבר מהסרגל הזה לתוך כותרת פאנל הקובץ (ראו
+                   .file-panel-header למטה) - הוא כבר לא חלק מסרגל הפעולות הראשי. -->
+              <div class="toolbar">
+                <div class="toolbar-main">
+                  <div class="toolbar-group toolbar-group-record">
+                    <button type="button" id="btn-save" class="btn btn-blue btn-primary">שמירה</button>
+                  </div>
+                  <div class="toolbar-divider"></div>
+                  <div class="toolbar-group toolbar-group-decision">
+                    <button type="button" id="btn-approve" class="btn btn-green">אישור</button>
+                    <button type="button" id="btn-reject" class="btn btn-danger-ghost">דחייה</button>
+                    <!-- 1/10 (לפי בקשה מפורשת): מוצג רק כשסטטוס הבקשה "אושר" (ראו
+                         refreshUIState) - מוחק את רשומת התשלום/לוח הקיזוזים שנוצרו
+                         ומחזיר לסטטוס "ממתין לאישור". נקרא "ביטול אישור" (לא סתם
+                         "ביטול") כדי לא להתבלבל עם סגירת הפופאפ. -->
+                    <button type="button" id="btn-cancel-approval" class="btn btn-danger-ghost" style="display:none;">ביטול אישור</button>
+                  </div>
+                  <div class="toolbar-divider"></div>
+                  <div class="toolbar-group toolbar-group-utility">
+                    <button type="button" id="btn-send-hr" class="btn btn-outline">שליחה למשאבי אנוש</button>
+                  </div>
+                </div>
+                <div class="toolbar-group toolbar-group-delete">
+                  <button type="button" id="btn-delete" class="btn btn-red">מחיקה</button>
+                </div>
+              </div>
+
+              <!-- 28/10: מקדמה וקיזוזים - מוצג רק על בקשה שאושרה. רשומת התשלום (Advances)
+                   ולוח הקיזוזים (Returns) שמקושרים לבקשה (Advance_Request), נטענים טרי בכל
+                   פתיחה - ראו loadLinkedPayments ב-app.js. לקריאה בלבד. -->
+              <div id="payments-panel" class="panel payments-panel" style="display:none;">
+                <div class="form-panel-header">
+                  <h3>מקדמה וקיזוזים</h3>
+                  <span id="payments-summary" class="payments-summary"></span>
+                </div>
+                <div id="payments-body"></div>
+              </div>
+
+              <!-- פאנל תגובות (29/9) - נשמר בטופס Comment באפליקציה נפרדת (projectmanagement),
+                   ראו COMMENT_APP/C ב-app.js. פעיל רק על בקשה קיימת (יש ID לקשר אליו) -
+                   ראו enterNewMode/refreshUIState. עריכה/מחיקה מוצגות רק על תגובה של המשתמש
+                   המחובר עצמו (state.currentPeleUserId) - נבנות דינמית ע"י renderComments. -->
+              <div class="panel comments-panel">
+                <h3>תגובות</h3>
+                <div id="comments-list" class="comments-list">
+                  <div class="comments-empty">טוען תגובות...</div>
+                </div>
+                <div id="comments-compose" class="comments-compose">
+                  <textarea id="comment-input" rows="2" placeholder="כתבו תגובה..."></textarea>
+                  <button type="button" id="btn-add-comment" class="btn btn-blue">הוספת תגובה</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" style="display:none;"></div>
+
+    <!-- דיאלוג אישור מותאם-עיצוב (במקום window.confirm הבסיסי של הדפדפן) - משמש
+         למחיקה, לביטול אישור, לדחיית בקשה (עם שדה טקסט לסיבה), ומ-1/10 גם לאישור
+         בקשה (עם שדות "אזור החלטה" לעריכה/תצוגה) - ראו showConfirmDialog ב-app.js.
+         confirm-input-wrap/confirm-input/confirm-input-error: נוספו כדי לתמוך
+         בדיאלוג עם שדה קלט חופשי (כרגע: סיבת דחייה). confirm-approve-fields
+         (1/10): נוסף כדי לתמוך בדיאלוג אישור עם "סכום לאישור"/"תיאור החלטה"
+         הניתנים לעריכה ישירות בתוך הדיאלוג, לפני שמוחלט לאשר בפועל. שני הבלוקים
+         מוסתרים כברירת מחדל - showConfirmDialog מציג את מה שצריך, לפי הפרמטרים
+         needsInput/approveFields. -->
+    <div id="confirm-overlay" class="confirm-overlay" style="display:none;">
+      <div class="confirm-dialog">
+        <div class="confirm-icon">!</div>
+        <div id="confirm-message" class="confirm-message"></div>
+        <div id="confirm-input-wrap" class="confirm-input-wrap" style="display:none;">
+          <textarea id="confirm-input" class="confirm-input" rows="3"></textarea>
+          <div id="confirm-input-error" class="confirm-input-error" style="display:none;"></div>
+        </div>
+        <div id="confirm-approve-fields" class="confirm-approve-fields" style="display:none;">
+          <div class="field">
+            <label for="confirm-amount-approve">סכום לאישור (₪)</label>
+            <input type="number" id="confirm-amount-approve" min="0" step="0.01" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="confirm-decision-description">תיאור החלטה (אופציונלי)</label>
+            <textarea id="confirm-decision-description" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="confirm-actions">
+          <button type="button" id="confirm-cancel" class="btn btn-outline">ביטול</button>
+          <button type="button" id="confirm-ok" class="btn btn-red">כן, למחוק</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 24/11: דיאלוג ייצוא לאקסל (מקדמות / קיזוזים, לפי תאריכים או לפי שנים וחודשים) -->
+    <div id="export-overlay" class="confirm-overlay" style="display:none;">
+      <div class="confirm-dialog export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <div class="export-head">
+          <h3 id="export-title">ייצוא לאקסל</h3>
+          <button type="button" id="export-close" class="modal-close" aria-label="סגירה"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+        </div>
+
+        <div class="export-sec">
+          <div class="export-label">מה לייצא</div>
+          <div class="export-chips" id="export-what">
+            <button type="button" class="fchip on" data-what="requests" aria-pressed="true">בקשות (כמו בטבלה)</button>
+            <button type="button" class="fchip on" data-what="advances" aria-pressed="true">מקדמות</button>
+            <button type="button" class="fchip on" data-what="returns" aria-pressed="true">קיזוזים</button>
+          </div>
+          <div id="export-filter-note" class="export-filter-note"></div>
+        </div>
+
+        <div class="export-sec">
+          <div class="export-label">טווח למקדמות ולקיזוזים</div>
+          <div class="export-tabs" role="tablist">
+            <button type="button" class="export-tab on" data-mode="ym" role="tab">שנים וחודשים</button>
+            <button type="button" class="export-tab" data-mode="dates" role="tab">תאריכים ספציפיים</button>
+          </div>
+
+          <div id="export-pane-ym">
+            <div class="export-sub">שנים <span class="muted">(אפשר לבחור כמה)</span></div>
+            <div class="export-chips" id="export-years"></div>
+            <div class="export-sub">חודשים <span class="muted">(אפשר לבחור כמה · בלי בחירה = כל השנה)</span>
+              <button type="button" id="export-months-clear" class="export-link">כל השנה</button>
+            </div>
+            <div class="export-chips export-months" id="export-months"></div>
+          </div>
+
+          <div id="export-pane-dates" style="display:none;">
+            <div class="field-row">
+              <div class="field">
+                <label for="export-from">מתאריך</label>
+                <input type="date" id="export-from">
+              </div>
+              <div class="field">
+                <label for="export-to">עד תאריך</label>
+                <input type="date" id="export-to">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="export-note">מקדמות נבחרות לפי <b>תאריך אישור מקדמה</b>. קיזוזים נבחרים לפי <b>חודש הקיזוז</b> (חודש + שנה). בטווח תאריכים נכלל כל חודש קיזוז שחופף לטווח.</div>
+        <div id="export-summary" class="export-summary"></div>
+        <div id="export-error" class="confirm-input-error" style="display:none;"></div>
+
+        <div class="confirm-actions">
+          <button type="button" id="export-cancel" class="btn btn-outline">ביטול</button>
+          <button type="button" id="export-run" class="btn btn-green">ייצוא</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 24/11: SheetJS Community Edition 0.18.5 (Apache-2.0) - יצירת קובץ xlsx בצד הלקוח -->
+  <script src="xlsx.mini.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

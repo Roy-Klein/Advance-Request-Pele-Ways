@@ -1,0 +1,45 @@
+{
+  "plugin_name": "בקשות מקדמה - מאוחד",
+  "vendor_name": "Wand",
+  "version": "2.0",
+  "type": "widget",
+  "service": "CREATOR",
+  "cspDomains": {
+    "connect-src": [
+      "https://fonts.googleapis.com",
+      "https://fonts.gstatic.com"
+    ]
+  },
+  "config": [
+    {
+      "name": "side",
+      "type": "string",
+      "defaultValue": ""
+    },
+    {
+      "name": "apiReadKey",
+      "type": "string",
+      "defaultValue": ""
+    },
+    {
+      "name": "apiActionKey",
+      "type": "string",
+      "defaultValue": ""
+    },
+    {
+      "name": "tab",
+      "type": "string",
+      "defaultValue": ""
+    }
+  ],
+  "resources": {
+    "script": [
+      "app/xlsx.mini.min.js",
+      "app/app.js"
+    ],
+    "style": [
+      "app/style.css"
+    ]
+  },
+  "widget_html": "app/widget.html"
+}
