@@ -58,6 +58,9 @@ var SIDE_HR = "hr";
 var SIDE = SIDE_FINANCE; // נקבע בפועל ב-resolveSide לפני טעינת הנתונים
 function isHrSide() { return SIDE === SIDE_HR; }
 
+// מספר הגרסה, מוצג בכותרת. מעדכנים בכל גרסה, יחד עם ?v= בקישורים שב-widget.html
+// (בלעדיו הדפדפן ממשיך להשתמש ב-app.js וב-style.css ישנים מהמטמון).
+var WIDGET_VERSION = "99";
 var FINANCE_APP    = "finance";
 var FINANCE_FORM    = "Advance_Requests";
 // 21/10: מיילים של משתמשים שמוגדרים "אדמין" בווידג'ט (השוואה ללא תלות באותיות
@@ -577,7 +580,7 @@ function applySide() {
   document.body.classList.add(isHrSide() ? "side-hr" : "side-finance");
   if (isHrSide()) { COMMENT_ORIGIN = COMMENT_ORIGIN_HR; }
   var sub = document.getElementById("app-sub");
-  if (sub) { sub.textContent = isHrSide() ? "משאבי אנוש · הגשה ומעקב אחר בקשות" : "מערכת כספים · ניהול ואישור בקשות"; }
+  if (sub) { sub.textContent = isHrSide() ? "משאבי אנוש · הגשה ומעקב אחר בקשות" : "מערכת כספים · ניהול ואישור בקשות"; sub.textContent += " · גרסה " + WIDGET_VERSION; }
   var bulkBtn = document.getElementById("btn-bulk-new");
   if (bulkBtn) { bulkBtn.style.display = isHrSide() ? "" : "none"; }
   ["btn-approve", "btn-reject", "btn-cancel-approval", "btn-delete"].forEach(function (id) {
